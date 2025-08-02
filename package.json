@@ -1,0 +1,51 @@
+{
+  "name": "vscode-extension-claude-jira",
+  "displayName": "VSCodeExtensionClaudeJira",
+  "description": "VS Code extension integrating Claude and Jira",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "claude-jira.helloWorld",
+        "title": "Hello World"
+      },
+      {
+        "command": "claude-jira.sendToClaude",
+        "title": "Send to Claude"
+      }
+    ],
+    "configuration": {
+      "title": "Claude Extension",
+      "properties": {
+        "claudeExtension.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Your Claude API key"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "pretest": "npm run lint",
+    "test": "node ./test/runTest.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.24.3",
+    "firebase": "^11.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "16.x",
+    "@types/vscode": "^1.74.0",
+    "eslint": "^8.26.0",
+    "typescript": "^4.8.4"
+  }
+}
