@@ -1,3 +1,5 @@
+
+
 # VSCodeExtensionClaudeJira
 
 A VS Code extension that integrates Claude and Jira functionality.

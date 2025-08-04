@@ -1,14 +1,13 @@
 const vscode = require('vscode');
 const Anthropic = require('@anthropic-ai/sdk');
-const { initializeApp } = require('firebase/app');
-const { getDatabase, ref, onValue, push, set, onDisconnect, remove } = require('firebase/database');
+const admin = require('firebase-admin');
 const fs = require('fs');
 const path = require('path');
 
-let firebaseApp;
 let database;
 let messagesRef;
 let responseRef;
+let isAuthenticated = false;
 
 function activate(context) {
     console.log('VSCodeExtensionClaudeJira is now active!');
@@ -70,27 +69,42 @@ function activate(context) {
 
 function initializeFirebase() {
     try {
-        // Your web app's Firebase configuration
-        const firebaseConfig = {
-            apiKey: "AIzaSyAiV3MXxSK1s13wrQCY_QJQoEV86aJD5M0",
-            authDomain: "skipperrelay.firebaseapp.com",
-            databaseURL: "https://skipperrelay-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "skipperrelay",
-            storageBucket: "skipperrelay.firebasestorage.app",
-            messagingSenderId: "441859595257",
-            appId: "1:441859595257:web:c2388c0da5df5f877e7b28"
-        };
-
-        // Initialize Firebase
-        firebaseApp = initializeApp(firebaseConfig);
-        database = getDatabase(firebaseApp);
+        // Initialize Firebase Admin SDK with service account
+        const serviceAccount = require('./firebase-key.json');
         
+        admin.initializeApp({
+            credential: admin.credential.cert(serviceAccount),
+            databaseURL: 'https://skipperrelay-default-rtdb.europe-west1.firebasedatabase.app'
+        });
+        
+        database = admin.database();
+        isAuthenticated = true;
+        
+        console.log('Firebase Admin SDK initialized successfully');
+        vscode.window.showInformationMessage('Connected to Firebase with service account');
+        
+        setupFirebaseListeners();
+        
+    } catch (error) {
+        console.error('Firebase initialization error:', error);
+        vscode.window.showErrorMessage(`Firebase connection failed: ${error.message}`);
+        isAuthenticated = false;
+    }
+}
+
+function setupFirebaseListeners() {
+    if (!isAuthenticated) {
+        console.log('Not authenticated, skipping Firebase listeners setup');
+        return;
+    }
+
+    try {
         // Set up references for communication
-        messagesRef = ref(database, 'messages');
-        responseRef = ref(database, 'responses');
+        messagesRef = database.ref('messages');
+        responseRef = database.ref('responses');
         
         // Listen for incoming messages
-        onValue(messagesRef, (snapshot) => {
+        messagesRef.on('value', (snapshot) => {
             const data = snapshot.val();
             console.log('Firebase message received:', data);
             if (data) {
@@ -101,33 +115,41 @@ function initializeFirebase() {
         });
         
         // Set up presence/connection status
-        const connectedRef = ref(database, 'clients/vscode-extension');
-        set(connectedRef, {
+        const connectedRef = database.ref('clients/vscode-extension');
+        connectedRef.set({
             connected: true,
             timestamp: new Date().toISOString(),
-            status: 'online'
+            status: 'online',
+            authenticated: true
         });
         
         // Handle disconnect
-        onDisconnect(connectedRef).set({
+        connectedRef.onDisconnect().set({
             connected: false,
             timestamp: new Date().toISOString(),
-            status: 'offline'
+            status: 'offline',
+            authenticated: false
         });
         
-        console.log('Firebase initialized and connected');
+        console.log('Firebase listeners initialized and connected');
         vscode.window.showInformationMessage('Connected to Firebase relay');
         
     } catch (error) {
-        console.error('Firebase initialization error:', error);
-        vscode.window.showErrorMessage(`Firebase connection failed: ${error.message}`);
+        console.error('Firebase listeners setup error:', error);
+        vscode.window.showErrorMessage(`Firebase listeners setup failed: ${error.message}`);
     }
 }
 
 async function handleFirebaseMessage(messageData) {
+    if (!isAuthenticated) {
+        console.log('Not authenticated, cannot handle Firebase message');
+        return;
+    }
+
+    let latestMessageKey = 'unknown';
     try {
         console.log('Processing message data:', messageData);
-        const latestMessageKey = Object.keys(messageData).pop();
+        latestMessageKey = Object.keys(messageData).pop();
         const latestMessage = messageData[latestMessageKey];
         
         console.log('Latest message:', latestMessage);
@@ -140,12 +162,12 @@ async function handleFirebaseMessage(messageData) {
             receivedBy: 'vscode-extension'
         };
         
-        await push(responseRef, ackData);
+        await responseRef.push(ackData);
         console.log('Acknowledgment sent for message:', latestMessageKey);
         
         // Delete the processed message
-        const messageToDeleteRef = ref(database, `messages/${latestMessageKey}`);
-        await remove(messageToDeleteRef);
+        const messageToDeleteRef = database.ref(`messages/${latestMessageKey}`);
+        await messageToDeleteRef.remove();
         console.log('Message deleted:', latestMessageKey);
         
         // Process any message
@@ -189,7 +211,7 @@ async function handleFirebaseMessage(messageData) {
             };
             
             console.log('Sending response data:', responseData);
-            await push(responseRef, responseData);
+            await responseRef.push(responseData);
             console.log('Response sent to Firebase');
         } catch (claudeError) {
             console.error('Claude API error:', claudeError);
@@ -203,7 +225,7 @@ async function handleFirebaseMessage(messageData) {
                 status: 'error'
             };
             
-            await push(responseRef, errorResponseData);
+            await responseRef.push(errorResponseData);
             console.log('Error response sent to Firebase');
         }
     } catch (error) {
@@ -211,13 +233,13 @@ async function handleFirebaseMessage(messageData) {
         
         // Send error response
         const errorData = {
-            messageId: latestMessageKey || 'unknown',
+            messageId: latestMessageKey,
             error: error.message,
             timestamp: new Date().toISOString(),
             status: 'error'
         };
         
-        await push(responseRef, errorData);
+        await responseRef.push(errorData);
     }
 }
 
@@ -242,21 +264,26 @@ async function handleClaudeRequest(prompt) {
 
 function extractCodeBlocks(text) {
     const codeBlocks = [];
-    const regex = /```(\w+)?\n([\s\S]*?)```/g;
+    // More flexible regex to handle various code block formats
+    const regex = /```(\w+)?\s*\r?\n([\s\S]*?)(?:\r?\n```|$)/g;
     let match;
+    
+    console.log('Searching for code blocks in text:', text.substring(0, 200) + '...');
     
     while ((match = regex.exec(text)) !== null) {
         const language = match[1] || 'txt';
-        const code = match[2];
+        const code = match[2].trim();
+        console.log(`Found code block - Language: ${language}, Code length: ${code.length}`);
         codeBlocks.push({ language, code });
     }
     
+    console.log(`Total code blocks found: ${codeBlocks.length}`);
     return codeBlocks;
 }
 
 async function saveCodeBlocks(codeBlocks) {
     const savedFiles = [];
-    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    const workspaceFolder = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
     
     if (!workspaceFolder) {
         console.log('No workspace folder found');
@@ -313,13 +340,14 @@ function getFileExtension(language) {
 }
 
 function deactivate() {
-    if (database) {
+    if (database && isAuthenticated) {
         // Clean up Firebase connection
-        const connectedRef = ref(database, 'clients/vscode-extension');
-        set(connectedRef, {
+        const connectedRef = database.ref('clients/vscode-extension');
+        connectedRef.set({
             connected: false,
             timestamp: new Date().toISOString(),
-            status: 'offline'
+            status: 'offline',
+            authenticated: false
         });
         console.log('Firebase connection closed');
     }
