@@ -1,6 +1,6 @@
 {
-  "name": "vscode-extension-claude-jira",
-  "displayName": "VSCodeExtensionClaudeJira",
+  "name": "JAI_VSCode_Xtension",
+  "displayName": "JAI VSCode Extension",
   "description": "VS Code extension integrating Claude and Jira",
   "version": "0.0.1",
   "engines": {
@@ -14,18 +14,18 @@
   "contributes": {
     "commands": [
       {
-        "command": "claude-jira.helloWorld",
-        "title": "Hello World"
+        "command": "jai-vscode.jaiXtension",
+        "title": "JAI_Xtension"
       },
       {
-        "command": "claude-jira.sendToClaude",
+        "command": "jai-vscode.sendToClaude",
         "title": "Send to Claude"
       }
     ],
     "configuration": {
-      "title": "Claude Extension",
+      "title": "JAI Extension",
       "properties": {
-        "claudeExtension.apiKey": {
+        "jaiExtension.apiKey": {
           "type": "string",
           "default": "",
           "description": "Your Claude API key"
