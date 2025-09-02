@@ -10,9 +10,15 @@ let responseRef;
 let isAuthenticated = false;
 
 function activate(context) {
+    // ========================================
+    // ACTIVATION FUNCTION - Entry point for extension
+    // Testing CCfVSC edit functionality - 2025-08-13
+    // ========================================
     console.log('JAI VSCode Extension is now active!');
+    console.log('Testing Claude Code for VS Code diff capability');
     
-    // Initialize Firebase connection
+    // Initialize Firebase connection for Jira relay communication
+    // Testing diff display after CCfVSC reinstall - timestamp: 2025-08-12 (diff test)
     initializeFirebase();
 
     let jaiXtensionDisposable = vscode.commands.registerCommand('jai-vscode.jaiXtension', function () {
@@ -285,7 +291,7 @@ async function handleFirebaseMessage(messageData) {
         // Second check: Nested type field (for code-generation messages)
         const actualMessage = latestMessage[Object.keys(latestMessage)[0]];
         console.log('Extracted actual message:', actualMessage);
-        console.log('Actual message type:', actualMessage?.type);
+        console.log('Actual message type:', actualMessage ? actualMessage.type : undefined);
         
         if (actualMessage && actualMessage.type === 'epics-conversion') {
             console.log('✅ ROUTING TO: epics-conversion handler (nested type)');
